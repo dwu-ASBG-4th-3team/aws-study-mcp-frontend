@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Layout from "../../components/Layout";
 import { recordStorageKey, sampleRecords, type SampleRecord } from "../records/sampleRecords";
-import ConnectedAskPage from "./ConnectedAskPage";
-import type { createStudyApi } from "./studyApi";
 import "./AskPage.css";
 
 const feedbackOptions = ["이해함", "헷갈림", "오류 의심"] as const;
@@ -17,11 +15,7 @@ function normalizeQuestion(question: string) {
   return question.replace(/[\s?？]+/g, "").toLowerCase();
 }
 
-export default function AskPage({ api }: { api?: ReturnType<typeof createStudyApi> }) {
-  return api ? <ConnectedAskPage api={api} /> : <SampleAskPage />;
-}
-
-function SampleAskPage() {
+export default function AskPage() {
   const [answer, setAnswer] = useState<AnswerState>({ status: "idle" });
   const [message, setMessage] = useState("");
   const [feedback, setFeedback] = useState<(typeof feedbackOptions)[number]>("헷갈림");
