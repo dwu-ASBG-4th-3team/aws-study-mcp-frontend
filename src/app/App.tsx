@@ -1,14 +1,26 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import LoginPage from "../features/auth/LoginPage";
 import PasswordResetPage from "../features/auth/PasswordResetPage";
 import SignupPage from "../features/auth/SignupPage";
 import DashboardPage from "../features/dashboard/DashboardPage";
 import RecordsPage from "../features/records/RecordsPage";
 import AskPage from "../features/ask/AskPage";
+import { createStudyApi } from "../features/ask/studyApi";
 import SettingsPage from "../features/settings/SettingsPage";
 import { sampleAnalysis } from "../features/dashboard/sampleAnalysis";
 
-export default function App() {
+export type AuthenticatedAppSession = {
+  apiBaseUrl: string;
+  getAccessToken: () => string | Promise<string>;
+  signOut: () => void | Promise<void>;
+};
+
+export default function App({ authSession }: { authSession?: AuthenticatedAppSession }) {
+  const getAccessToken = authSession?.getAccessToken;
+  const apiBaseUrl = authSession?.apiBaseUrl;
+  const studyApi = useMemo(() => getAccessToken && apiBaseUrl !== undefined
+    ? createStudyApi({ baseUrl: apiBaseUrl, getAccessToken })
+    : undefined, [apiBaseUrl, getAccessToken]);
   const [testSignedIn, setTestSignedIn] = useState(
     () => import.meta.env.DEV && sessionStorage.getItem("clf-note:test-session") === "active",
   );
@@ -30,16 +42,20 @@ export default function App() {
     return <PasswordResetPage />;
   }
 
-  if (testSignedIn) {
+  if (authSession || testSignedIn) {
     if (view === "settings") {
       return <SettingsPage onSignOut={() => {
+        if (authSession) {
+          void authSession.signOut();
+          return;
+        }
         sessionStorage.removeItem("clf-note:test-session");
         window.location.replace("./");
       }} />;
     }
 
     if (view === "ask") {
-      return <AskPage />;
+      return <AskPage api={studyApi} />;
     }
 
     if (view === "records" || view === "record") {
