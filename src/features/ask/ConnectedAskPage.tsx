@@ -120,27 +120,31 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       const page = await api.getSession(sessionId, nextCursor);
       setSession((current) => {
         if (current?.sessionId !== sessionId) return current;
-        const known = new Set(current.messages.map((turn) => turn.messageId));
+        const known = new Map(current.messages.map((turn) => [turn.messageId, turn]));
+        for (const turn of page.messages) known.set(turn.messageId, turn);
         return {
           ...current,
-          messages: [...page.messages.filter((turn) => !known.has(turn.messageId)), ...current.messages],
+          messages: [...known.values()].sort((a, b) => a.messageId.localeCompare(b.messageId)),
           nextCursor: page.nextCursor,
         };
       });
     });
   }
 
-  function refreshSession(detail: StudySessionDetail) {
+  function refreshSession(detail: StudySessionDetail, newMessageId?: string) {
     setSession((current) => {
       if (current?.sessionId !== detail.sessionId || current.messages.length === 0) return detail;
       const newest = new Set(detail.messages.map((turn) => turn.messageId));
       const oldestOnPage = detail.messages[0]?.messageId;
       const earlier = current.messages.filter((turn) => !newest.has(turn.messageId)
         && oldestOnPage !== undefined && turn.messageId < oldestOnPage);
+      // 이전에 조회한 페이지와 겹치지 않으면 새 서버 커서부터 조회해 중간 기록을 건너뛰지 않는다.
+      const hasOverlap = oldestOnPage !== newMessageId
+        && current.messages.some((turn) => turn.messageId === oldestOnPage);
       return {
         ...detail,
         messages: [...earlier, ...detail.messages],
-        nextCursor: earlier.length > 0 ? current.nextCursor : detail.nextCursor,
+        nextCursor: earlier.length > 0 && hasOverlap ? current.nextCursor : detail.nextCursor,
       };
     });
     setSessions((items) => items.map((item) => item.sessionId === detail.sessionId ? detail : item));
@@ -159,8 +163,11 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
         hasUnrecordedMessages: true,
       } : current);
       setQuestion("");
-      const detail = await api.getSession(sessionId);
-      refreshSession(detail);
+      try {
+        refreshSession(await api.getSession(sessionId), turn.messageId);
+      } catch {
+        setMessage("답변을 받았지만 대화 목록을 갱신하지 못했어요.");
+      }
     });
   }
 
@@ -184,9 +191,13 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       saveKeys.current.delete(sessionId);
       setSession((current) => current?.sessionId === sessionId
         ? { ...current, hasUnrecordedMessages: false } : current);
-      const detail = await api.getSession(sessionId);
-      refreshSession(detail);
-      setMessage(`학습 기록 ${saved.qaIds.length}건을 저장했어요.`);
+      const savedMessage = `학습 기록 ${saved.qaIds.length}건을 저장했어요.`;
+      try {
+        refreshSession(await api.getSession(sessionId));
+        setMessage(savedMessage);
+      } catch {
+        setMessage(`${savedMessage} 대화 목록은 갱신하지 못했어요.`);
+      }
     });
   }
 
