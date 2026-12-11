@@ -6,6 +6,7 @@ type StudyApi = ReturnType<typeof createStudyApi>;
 
 export default function ConnectedAskPage({ api }: { api: StudyApi }) {
   const [sessions, setSessions] = useState<StudySession[]>([]);
+  const [nextSessionCursor, setNextSessionCursor] = useState<string | null>(null);
   const [session, setSession] = useState<StudySessionDetail | null>(null);
   const [question, setQuestion] = useState("");
   const [message, setMessage] = useState("");
@@ -20,6 +21,7 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       const detail = first ? await api.getSession(first.sessionId) : null;
       if (!active) return;
       setSessions(page.items);
+      setNextSessionCursor(page.nextCursor);
       setSession(detail);
     }).catch((error: unknown) => {
       if (active) setMessage(errorMessage(error));
@@ -61,6 +63,54 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
     });
   }
 
+  function loadMoreSessions() {
+    if (!nextSessionCursor) return;
+    void run(async () => {
+      const page = await api.listSessions(nextSessionCursor);
+      setSessions((items) => {
+        const combined = new Map(items.map((item) => [item.sessionId, item]));
+        for (const item of page.items) {
+          if (!combined.has(item.sessionId)) combined.set(item.sessionId, item);
+        }
+        return [...combined.values()];
+      });
+      setNextSessionCursor(page.nextCursor);
+    });
+  }
+
+  function loadEarlierMessages() {
+    if (!session?.nextCursor) return;
+    const { sessionId, nextCursor } = session;
+    void run(async () => {
+      const page = await api.getSession(sessionId, nextCursor);
+      setSession((current) => {
+        if (current?.sessionId !== sessionId) return current;
+        const known = new Set(current.messages.map((turn) => turn.messageId));
+        return {
+          ...current,
+          messages: [...page.messages.filter((turn) => !known.has(turn.messageId)), ...current.messages],
+          nextCursor: page.nextCursor,
+        };
+      });
+    });
+  }
+
+  function refreshSession(detail: StudySessionDetail) {
+    setSession((current) => {
+      if (current?.sessionId !== detail.sessionId || current.messages.length === 0) return detail;
+      const newest = new Set(detail.messages.map((turn) => turn.messageId));
+      const oldestOnPage = detail.messages[0]?.messageId;
+      const earlier = current.messages.filter((turn) => !newest.has(turn.messageId)
+        && oldestOnPage !== undefined && turn.messageId < oldestOnPage);
+      return {
+        ...detail,
+        messages: [...earlier, ...detail.messages],
+        nextCursor: earlier.length > 0 ? current.nextCursor : detail.nextCursor,
+      };
+    });
+    setSessions((items) => items.map((item) => item.sessionId === detail.sessionId ? detail : item));
+  }
+
   function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const input = question.trim();
@@ -75,8 +125,7 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       } : current);
       setQuestion("");
       const detail = await api.getSession(sessionId);
-      setSession(detail);
-      setSessions((items) => items.map((item) => item.sessionId === sessionId ? detail : item));
+      refreshSession(detail);
     });
   }
 
@@ -92,7 +141,7 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       } catch (error) {
         if (error instanceof StudyApiError && error.code === "NO_NEW_MESSAGES") {
           saveKeys.current.delete(sessionId);
-          setSession(await api.getSession(sessionId));
+          refreshSession(await api.getSession(sessionId));
         }
         throw error;
       }
@@ -101,7 +150,7 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       setSession((current) => current?.sessionId === sessionId
         ? { ...current, hasUnrecordedMessages: false } : current);
       const detail = await api.getSession(sessionId);
-      setSession(detail);
+      refreshSession(detail);
       setMessage(`학습 기록 ${saved.qaIds.length}건을 저장했어요.`);
     });
   }
@@ -118,11 +167,17 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
               {item.title}
             </button>
           ))}
+          {nextSessionCursor && (
+            <button type="button" disabled={busy} onClick={loadMoreSessions}>대화 목록 더 보기</button>
+          )}
         </nav>
 
         {session && (
           <section aria-label="학습 대화" aria-busy={busy}>
             <h1>{session.title}</h1>
+            {session.nextCursor && (
+              <button type="button" disabled={busy} onClick={loadEarlierMessages}>이전 대화 불러오기</button>
+            )}
             {session.messages.map((turn) => (
               <article className="ask-answer" key={turn.messageId}>
                 <h2>{turn.question}</h2>
