@@ -9,6 +9,8 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
   const [nextSessionCursor, setNextSessionCursor] = useState<string | null>(null);
   const [session, setSession] = useState<StudySessionDetail | null>(null);
   const [question, setQuestion] = useState("");
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
   const actionInProgress = useRef(false);
@@ -48,6 +50,8 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
 
   async function openSession(sessionId: string) {
     setSession(await api.getSession(sessionId));
+    setTitleDraft(null);
+    setConfirmDelete(false);
     setQuestion("");
   }
 
@@ -60,6 +64,37 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       const created = await api.createSession();
       setSessions((items) => [created, ...items]);
       await openSession(created.sessionId);
+    });
+  }
+
+  function renameSession(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = titleDraft?.trim();
+    if (!session || !title || title.length > 50) return;
+    const sessionId = session.sessionId;
+    void run(async () => {
+      const changed = await api.renameSession(sessionId, title);
+      setSession((current) => current?.sessionId === sessionId ? { ...current, ...changed } : current);
+      setSessions((items) => items.map((item) => item.sessionId === sessionId ? { ...item, ...changed } : item));
+      setTitleDraft(null);
+    });
+  }
+
+  function deleteSession() {
+    if (!session) return;
+    const sessionId = session.sessionId;
+    void run(async () => {
+      await api.deleteSession(sessionId);
+      saveKeys.current.delete(sessionId);
+      const remaining = sessions.filter((item) => item.sessionId !== sessionId);
+      setSessions(remaining);
+      setSession(null);
+      setTitleDraft(null);
+      setConfirmDelete(false);
+      setQuestion("");
+      const next = [...remaining].sort(compareSessions)[0];
+      if (next) await openSession(next.sessionId);
+      setMessage("대화를 삭제했어요.");
     });
   }
 
@@ -160,7 +195,7 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       <main className="ask-content">
         <nav aria-label="대화 목록" className="ask-feedback">
           <button type="button" disabled={busy} onClick={createSession}>새 대화</button>
-          {[...sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((item) => (
+          {[...sessions].sort(compareSessions).map((item) => (
             <button key={item.sessionId} type="button" disabled={busy}
               aria-current={item.sessionId === session?.sessionId ? "true" : undefined}
               onClick={() => selectSession(item.sessionId)}>
@@ -174,7 +209,33 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
 
         {session && (
           <section aria-label="학습 대화" aria-busy={busy}>
-            <h1>{session.title}</h1>
+            <header>
+              {titleDraft === null ? (
+                <>
+                  <h1>{session.title}</h1>
+                  <button type="button" disabled={busy || confirmDelete}
+                    onClick={() => setTitleDraft(session.title)}>이름 변경</button>
+                </>
+              ) : (
+                <form onSubmit={renameSession}>
+                  <label htmlFor="study-session-title">세션 이름</label>
+                  <input id="study-session-title" value={titleDraft} maxLength={50} disabled={busy}
+                    onChange={(event) => setTitleDraft(event.target.value)} />
+                  <button type="submit" disabled={busy || !titleDraft.trim()}>이름 저장</button>
+                  <button type="button" disabled={busy} onClick={() => setTitleDraft(null)}>이름 변경 취소</button>
+                </form>
+              )}
+              {confirmDelete ? (
+                <div role="group" aria-label="대화 삭제 확인">
+                  <p>이 대화의 질문과 답변을 삭제할까요? 이미 저장한 학습 기록은 유지돼요.</p>
+                  <button type="button" disabled={busy} onClick={deleteSession}>삭제 확인</button>
+                  <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>삭제 취소</button>
+                </div>
+              ) : (
+                <button type="button" disabled={busy || titleDraft !== null}
+                  onClick={() => setConfirmDelete(true)}>대화 삭제</button>
+              )}
+            </header>
             {session.nextCursor && (
               <button type="button" disabled={busy} onClick={loadEarlierMessages}>이전 대화 불러오기</button>
             )}
@@ -202,6 +263,10 @@ export default function ConnectedAskPage({ api }: { api: StudyApi }) {
       </main>
     </Layout>
   );
+}
+
+function compareSessions(a: StudySession, b: StudySession) {
+  return b.updatedAt.localeCompare(a.updatedAt) || b.sessionId.localeCompare(a.sessionId);
 }
 
 function errorMessage(error: unknown) {
