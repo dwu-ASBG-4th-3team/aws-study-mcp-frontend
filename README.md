@@ -1,181 +1,37 @@
-# React + TypeScript + Vite
+# CLF Note · Next.js 정적 웹
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Node 24에서 `npm ci` 후 `npm run dev`를 실행합니다. [개발 화면](http://127.0.0.1:5173/)에서 확인하세요.
 
-Currently, two official plugins are available:
+## CLF Note API 연결
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `npm run dev` 실행 후 이메일과 비밀번호로 로그인합니다. Cognito 공개 앱 클라이언트에서 이메일 로그인, ALLOW_USER_SRP_AUTH와 토큰 갱신을 지원해야 합니다. Hosted UI나 리디렉션을 사용하지 않습니다.
+- Amplify가 탭별 sessionStorage에 인증 세션을 관리합니다. API에는 Access Token만 Bearer로 전달합니다. 개발 모드에서는 수동 토큰 연결도 가능합니다.
+- 개발용 `000` / `000`은 서버에 연결하지 않는 로컬 예시 모드입니다.
+- Next.js 개발 서버는 `/api/`를 [Swagger 서버](https://d2wpgxbf6jk67.cloudfront.net/api/swagger-ui/index.html)로 전달합니다. 배포 시에도 같은 출처의 `/api/` 경로가 백엔드로 전달되도록 설정해야 합니다.
+- 비밀번호, 토큰, 앱 클라이언트 시크릿을 프론트엔드 소스나 환경 파일에 넣지 마세요.
+- Node 24에서 `node --test tests/api.test.mjs`로 API 요청 형식을 검증합니다.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-# 📚 AWS CLF 학습 Q&A 노트 · 프론트엔드
-
-![React](https://img.shields.io/badge/React-61DAFB?logo=react&logoColor=20232A)
-![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
-
-AWS Certified Cloud Practitioner(CLF) 학습자가 AI와 나눈 질문·답변을 다시 찾아보고, 이해도 피드백을 바탕으로 다음 복습 영역을 확인하는 웹 대시보드입니다. 원격 MCP로 저장된 학습 기록과 분석 결과를 Spring Boot 백엔드의 REST API에서 가져옵니다.
-
-## 🖥️ 주요 화면
-
-| 화면 | 제공 예정 기능 | 단계 |
-| --- | --- | --- |
-| 학습 기록 | 내 질문·답변, 출처, 검증 상태, 이해도 피드백 확인 | G1 |
-| 유사 질문 검색 | 이전에 학습한 관련 Q&A 확인 | G1 |
-| 학습 대시보드 | CLF 영역별 질문 수, 반복 질문, 이해도 피드백 및 복습 우선순위 확인 | G2 |
-
-## 🛠️ 기술 스택
-
-| 기술 | 역할 |
-| --- | --- |
-| React · TypeScript | 화면 구성과 API 응답 타입 정의 |
-| Vite | 로컬 개발 서버 및 정적 파일 빌드 |
-| Amazon S3 · CloudFront | 정적 웹 파일 배포 및 전달 |
-| Amazon Cognito | 백엔드에서 사용자별 API 요청을 검증하는 데 사용하는 인증 서비스 |
-
-## 📂 디렉터리 구조 예시
-
-화면과 API 코드를 학습 기록·검색·대시보드 기능별로 모은 예시입니다. 각 기능은 `api/client.ts`를 통해 백엔드 REST API를 호출합니다.
-
-```text
-.
-├── public/                       # 빌드 시 그대로 제공하는 정적 파일
-├── src/
-│   ├── assets/                   # 코드에서 가져오는 아이콘·이미지
-│   ├── app/
-│   │   └── App.tsx               # 앱 레이아웃과 화면 연결
-│   ├── api/
-│   │   └── client.ts             # 공통 HTTP 요청과 오류 처리
-│   ├── components/
-│   │   ├── Layout.tsx            # 헤더와 탐색 영역
-│   │   └── RequestState.tsx      # 로딩·빈 결과·오류 표시
-│   ├── features/
-│   │   ├── auth/                 # 로그인 상태와 API 인증 연동
-│   │   ├── records/
-│   │   │   ├── RecordsPage.tsx    # 내 학습 기록 목록
-│   │   │   ├── RecordCard.tsx     # 질문·답변·출처·피드백 표시
-│   │   │   ├── recordsApi.ts      # 기록 조회 API
-│   │   │   └── types.ts          # 학습 기록과 피드백 타입
-│   │   ├── search/
-│   │   │   ├── SearchPage.tsx     # 검색 입력과 유사 질문 결과
-│   │   │   └── searchApi.ts       # 유사 질문 검색 API
-│   │   └── dashboard/
-│   │       ├── DashboardPage.tsx # 개인 학습 통계 화면
-│   │       ├── DomainSummary.tsx  # CLF 영역별 집계와 복습 순위
-│   │       └── analyticsApi.ts    # 개인 학습 통계 조회 API
-│   ├── styles/
-│   │   └── global.css            # 공통 스타일
-│   └── main.tsx                  # React 앱 진입점
-├── index.html                    # Vite HTML 진입점
-├── package.json                  # 의존성과 실행 스크립트
-├── tsconfig.json                 # TypeScript 설정
-├── vite.config.ts                # Vite 빌드 및 개발 프록시 설정
-└── README.md
-```
-
-## 🚀 로컬 실행 예시
-
-Node.js와 npm이 설치된 환경에서 **프론트엔드 저장소 루트**를 열고 실행합니다.
+## 빌드와 검증
 
 ```sh
-npm install
-npm run dev
-```
-
-Vite가 터미널에 출력한 주소를 브라우저에서 엽니다. API를 연동할 때는 별도 백엔드 저장소에서 Spring Boot 서버를 실행하고, 실제 Vite 프록시 또는 API 주소 설정을 확인합니다.
-
-```sh
+npm run lint
+npm test
 npm run build
+node tests/browser.mjs
 ```
 
-### CloudFront 배포
+브라우저 테스트는 설치된 Chrome으로 out/ 정적 파일을 읽고 API 응답을 모의합니다. `npm run preview`는 Python 3으로 4173 포트에서 정적 파일만 제공합니다. 실제 API가 필요한 로컬 테스트는 개발 서버를 사용하세요. 이전 Vite의 dist/는 배포하지 않습니다.
 
-기존 CloudFront 배포의 기본 동작은 S3 정적 파일을 제공하고, `/mcp`와 `/api/*`는 각각 VPC Origin으로 전달하도록 설정합니다.
+## 배포
 
-1. CloudFront에서 `clfqa-dev-alb`를 VPC Origin으로 생성합니다. 리전은 서울(`ap-northeast-2`), ALB ARN은 `arn:aws:elasticloadbalancing:ap-northeast-2:202111353453:loadbalancer/app/clfqa-dev-alb/6fa1ea8fe10baf06`입니다. 오리진 연결은 `HTTP only`, 포트는 `80`을 사용합니다.
-2. 기존 배포에 VPC Origin을 추가한 뒤 두 경로에 아래 설정을 적용합니다. 오리진 경로(Origin path)는 비워 둡니다.
+GitHub Actions의 CLF Note static web을 수동 실행합니다. 기본값은 검증과 빌드 산출물 보관입니다. 배포할 때만 publish를 선택합니다.
 
-| 항목 | 값 |
-| --- | --- |
-| 경로 패턴 | `/mcp`, `/api/*` |
-| 허용 메서드 | GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE |
-| 캐시 정책 | `CachingDisabled` |
-| 오리진 요청 정책 | `AllViewerExceptHostHeader` |
+- 저장소 변수 NEXT_PUBLIC_MCP_URL에 실제 MCP 주소를 설정합니다. 비어 있으면 설정 화면에 예시 주소가 표시됩니다.
+- production 환경에서 WEB_BUCKET, CLOUDFRONT_DISTRIBUTION_ID, WEB_DEPLOY_ROLE_ARN을 설정합니다. 웹 전용 버킷과 production 환경으로 제한한 GitHub OIDC 역할을 사용합니다. 배포 역할에는 대상 버킷 목록 조회와 파일 업로드, 대상 배포 조회와 무효화 생성·조회 권한이 필요합니다.
+- CloudFront 기본 원본은 웹 버킷, 기본 루트 객체는 index.html입니다. /api/*는 백엔드 원본으로 보내고 캐시를 비활성화합니다. Authorization, Content-Type, 쿼리 문자열을 전달하고 GET, POST, PATCH, DELETE 및 OPTIONS를 허용합니다. /api/* 오류를 index.html로 대체하지 않습니다.
+- AI 질문과 기록 저장은 브라우저에서 120초, 그 외 요청은 30초를 기다립니다. CloudFront와 ALB 제한은 인프라 담당자와 별도 확인합니다.
+- 복구 시 이전 정상 커밋의 워크플로를 다시 실행하고 캐시 무효화 완료 후 화면을 확인합니다. 예전 해시 파일은 삭제하지 않습니다.
 
-3. VPC Origin 생성 후 서울 리전의 ALB VPC에서 `CloudFront-VPCOrigins-Service-SG`의 `sg-…` ID를 확인해 ALB 담당자에게 전달합니다. ALB 인바운드 변경은 담당자가 진행합니다.
-4. ECS가 준비되면 CloudFront 주소의 `/api/health`로 연결을 확인합니다. 그전에는 백엔드 경로에서 `503`이 나올 수 있습니다.
+## 배포 후 확인
 
-설정 화면의 MCP 주소는 기본적으로 현재 사이트 주소에 `/mcp`를 붙여 표시합니다. 별도 MCP 주소가 필요한 로컬 환경에서는 `VITE_MCP_URL`을 지정할 수 있습니다.
-
-## 👥 담당
-
-| 팀원 | 담당 업무 |
-| --- | --- |
-| 안정현 | 대시보드, 기록·검색 화면, REST API 연동 및 S3·CloudFront 배포 |
-
-> 디렉터리와 실행 명령은 Vite·npm 기준 예시입니다. Node.js 버전, 패키지 매니저, API 환경 변수 이름은 실제 저장소 설정에 맞춰 업데이트합니다.
+실제 URL, 배포 커밋, MCP 주소와 확인 시각을 기록합니다. 두 테스트 계정으로 로그인, 연속 질문, 저장, 상세 이동, 피드백, 검색, 추천 질문, 세션 삭제 후 QA 유지, 새로고침과 사용자별 데이터 격리를 확인합니다. CloudFront 오류율·응답 시간과 NAT 사용량·비용은 AWS에서 확인합니다.

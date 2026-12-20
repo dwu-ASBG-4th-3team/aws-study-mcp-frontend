@@ -2,19 +2,19 @@ import { useState } from "react";
 import Layout from "../../components/Layout";
 import "./RecordsPage.css";
 
-import { recordCategories, recordStorageKey, sampleRecords, type SampleRecord } from "./sampleRecords";
+import { availableRecords, recordCategories, recordStorage, recordStorageKey, sampleRecords, type LearningRecord } from "./sampleRecords";
 
 const feedbackOptions = ["이해함", "헷갈림", "오류 의심"] as const;
 
 export default function RecordsPage({ recordId }: { recordId: string | null }) {
   const [category, setCategory] = useState<(typeof recordCategories)[number]>("전체");
+  const [reverse, setReverse] = useState(false);
   const [query, setQuery] = useState("");
-  const [records, setRecords] = useState(() =>
-    sampleRecords.filter((record) => sessionStorage.getItem(recordStorageKey(record, "deleted")) !== "true"),
-  );
-  const [feedback, setFeedback] = useState(() => new Map(sampleRecords.map((record, index) => [
+  const [records, setRecords] = useState(availableRecords);
+  const [feedback, setFeedback] = useState(() => new Map(records.map((record) => [
     record.id,
-    sessionStorage.getItem(recordStorageKey(record, "feedback")) ?? (index === 0 ? "헷갈림" : null),
+    recordStorage(record).getItem(recordStorageKey(record, "feedback"))
+      ?? (record.id === sampleRecords[0].id ? "헷갈림" : null),
   ])));
   const record = records.find(({ id }) => id === recordId);
   const visibleRecords = records.filter(({ category: recordCategory, title }) =>
@@ -22,15 +22,15 @@ export default function RecordsPage({ recordId }: { recordId: string | null }) {
       && title.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
-  function updateFeedback(record: SampleRecord, option: string) {
-    sessionStorage.setItem(recordStorageKey(record, "feedback"), option);
+  function updateFeedback(record: LearningRecord, option: string) {
+    recordStorage(record).setItem(recordStorageKey(record, "feedback"), option);
     setFeedback((previous) => new Map(previous).set(record.id, option));
   }
 
-  function deleteSample(target: SampleRecord) {
-    if (window.confirm("이 예시 기록을 삭제할까요?")) {
-      sessionStorage.setItem(recordStorageKey(target, "deleted"), "true");
-      sessionStorage.removeItem(recordStorageKey(target, "feedback"));
+  function deleteRecord(target: LearningRecord) {
+    if (window.confirm("이 기록을 삭제할까요?")) {
+      recordStorage(target).setItem(recordStorageKey(target, "deleted"), "true");
+      recordStorage(target).removeItem(recordStorageKey(target, "feedback"));
       setRecords((previous) => previous.filter(({ id }) => id !== target.id));
       if (record?.id === target.id) {
         window.location.replace("?view=records");
@@ -45,13 +45,13 @@ export default function RecordsPage({ recordId }: { recordId: string | null }) {
           <article>
             <a className="records-back" href="?view=records">← 목록으로</a>
             <ul className="record-tags" aria-label="기록 정보">
-              {[record.domain, "출처: 외부 AI", "검증: 미확인", record.status].map((tag) => (
+              {[record.domain, record.id.startsWith("conversation:") ? "출처: AI 질문" : "출처: 외부 AI", "검증: 미확인", record.status].map((tag) => (
                 <li key={tag}>{tag}</li>
               ))}
             </ul>
             <h1>{record.title}</h1>
             <div className="record-answer">
-              {record.answers.map((answer) => <p key={answer}>{answer}</p>)}
+              {record.answers.length ? record.answers.map((answer) => <p key={answer}>{answer}</p>) : <p>저장된 답변이 없어요.</p>}
             </div>
             {record.source && (
               <p className="record-source">출처 <a href={record.source}>{record.source}</a></p>
@@ -64,6 +64,7 @@ export default function RecordsPage({ recordId }: { recordId: string | null }) {
                   <button
                     key={option}
                     type="button"
+                    data-feedback={option}
                     aria-pressed={feedback.get(record.id) === option}
                     onClick={() => updateFeedback(record, option)}
                   >
@@ -77,16 +78,15 @@ export default function RecordsPage({ recordId }: { recordId: string | null }) {
               <section className="record-related" aria-labelledby="record-related-title">
                 <h2 id="record-related-title">비슷한 과거 질문</h2>
                 <ul>
-                  {record.related.map(({ title, similarity }) => (
+                  {record.related.map(({ title }) => (
                     <li key={title}>
                       <span>{title}</span>
-                      <span className="record-similarity">유사도 {similarity}</span>
                     </li>
                   ))}
                 </ul>
               </section>
             )}
-            <button className="record-delete" type="button" onClick={() => deleteSample(record)}>이 기록 삭제</button>
+            <button className="record-delete" type="button" onClick={() => deleteRecord(record)}>이 기록 삭제</button>
           </article>
         ) : (
           <section className="records-list" aria-label="내 기록">
@@ -109,26 +109,31 @@ export default function RecordsPage({ recordId }: { recordId: string | null }) {
                   {option}
                 </button>
               ))}
+              <select aria-label="기록 정렬" className="record-order" value={reverse ? "old" : "new"}
+                onChange={event => setReverse(event.target.value === "old")}>
+                <option value="new">최신순</option>
+                <option value="old">오래된순</option>
+              </select>
             </div>
             <ul className="records-rows">
-              {visibleRecords.map((item) => (
+              {(reverse ? visibleRecords.reverse() : visibleRecords).map((item) => (
                 <li key={item.id} className="records-row">
                   <a href={`?view=record&id=${item.id}`}>
                     <span>{item.title}</span>
                     <small>{item.domain} · {item.status}</small>
                   </a>
                   <div className="records-row-actions" role="group" aria-label={item.title}>
-                    {feedbackOptions.slice(0, 2).map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={feedback.get(item.id) === option}
-                        onClick={() => updateFeedback(item, option)}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                    <button type="button" onClick={() => deleteSample(item)}>삭제</button>
+                    <select
+                      className="feedback-chip"
+                      aria-label={`${item.title} 이해도`}
+                      value={feedback.get(item.id) ?? "미평가"}
+                      data-feedback={feedback.get(item.id)}
+                      onChange={(event) => updateFeedback(item, event.target.value)}
+                    >
+                      <option>미평가</option>
+                      {feedbackOptions.map((option) => <option key={option}>{option}</option>)}
+                    </select>
+                    <button type="button" onClick={() => deleteRecord(item)}>삭제</button>
                   </div>
                 </li>
               ))}

@@ -1,12 +1,36 @@
+import { resetPassword, confirmResetPassword } from "@aws-amplify/auth";
+import { errorText } from "../../api/client";
 import { useState, type FormEvent } from "react";
 import "./LoginPage.css";
 
 export default function PasswordResetPage() {
   const [message, setMessage] = useState("");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("인증 코드 발송 기능을 준비 중이에요.");
+    const fields = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      if (email) {
+        await confirmResetPassword({
+          username: email, confirmationCode: String(fields.get("code")).trim(),
+          newPassword: String(fields.get("password")),
+        });
+        location.replace("./");
+      } else {
+        const username = String(fields.get("email")).trim();
+        await resetPassword({ username });
+        setEmail(username);
+        setMessage("인증 코드와 새 비밀번호를 입력해 주세요.");
+      }
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -22,13 +46,17 @@ export default function PasswordResetPage() {
             <input
               aria-label="이메일"
               type="email"
-              name="email"
+              name="email" readOnly={busy || !!email}
               autoComplete="email"
               placeholder="이메일"
               required
             />
+            {email && <>
+              <input required name="code" autoComplete="one-time-code" placeholder="인증 코드" />
+              <input required name="password" type="password" minLength={8} autoComplete="new-password" placeholder="새 비밀번호" />
+            </>}
           </div>
-          <button className="login-submit" type="submit">인증 코드 받기</button>
+          <button className="login-submit" type="submit" disabled={busy}>{email ? "비밀번호 변경" : "인증 코드 받기"}</button>
           <p className="login-status" role="status">{message}</p>
         </form>
 

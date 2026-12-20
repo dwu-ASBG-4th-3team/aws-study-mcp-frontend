@@ -190,3 +190,36 @@
     padding-top: 36px;
   }
 }
+
+.study-details section {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid #e5e5e5;
+  font-size: 14px;
+}
+
+.study-details h2 { margin: 0; font-size: 17px; }
+.study-details ul { margin: 12px 0 0; padding: 0; }
+.study-details .dashboard-row, .study-details li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.study-details li { padding: 10px 0; overflow-wrap: anywhere; }
+.study-details li span:last-child { color: #666; font-size: 13px; }
+.study-details a { color: inherit; text-underline-offset: 4px; }
+.study-details select, .record-order {
+  max-width: 100%;
+  padding: 7px;
+  border: 1px solid #ddd;
+  background: white;
+  border-radius: 6px;
+}
+.dashboard-priority a.dashboard-review {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}

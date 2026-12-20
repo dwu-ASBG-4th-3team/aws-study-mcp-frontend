@@ -1,19 +1,54 @@
+import { signUp, confirmSignUp, resendSignUpCode } from "@aws-amplify/auth";
+import { errorText } from "../../api/client";
 import { useState, type FormEvent } from "react";
 import "./LoginPage.css";
 
 export default function SignupPage() {
+  const [shortPassword, setShortPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [passwordMismatch, setPasswordMismatch] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const [confirming, setConfirming] = useState(new URLSearchParams(location.search).has("confirm"));
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const mismatch = fields.get("password") !== fields.get("passwordConfirmation");
-
-    setPasswordMismatch(mismatch);
-    setMessage(
-      mismatch ? "비밀번호가 일치하지 않아요." : "회원가입 서비스 연결을 준비 중이에요.",
-    );
+    const username = email.trim();
+    const password = String(fields.get("password"));
+    const resend = (event.nativeEvent as SubmitEvent).submitter?.id === "resend";
+    if (!confirming && password !== fields.get("passwordConfirmation")) {
+      setPasswordMismatch(true);
+      setMessage("비밀번호가 일치하지 않아요.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (resend) {
+        await resendSignUpCode({ username });
+        setMessage("인증 코드를 다시 보냈어요.");
+        return;
+      }
+      if (confirming) {
+        await confirmSignUp({ username, confirmationCode: String(fields.get("code")).trim() });
+      } else {
+        const result = await signUp({ username, password, options: { userAttributes: { email: username } } });
+        if (!result.isSignUpComplete) {
+          setConfirming(true);
+          setMessage("이메일로 받은 인증 코드를 입력해 주세요.");
+          return;
+        }
+      }
+      location.replace("./");
+    } catch (error) {
+      const reason = errorText(error);
+      setMessage(/SignUp is not permitted for this user pool/i.test(reason)
+        ? "현재 직접 회원가입이 제한되어 있어요. 관리자에게 계정 생성을 요청해 주세요."
+        : reason);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function clearFeedback() {
@@ -34,15 +69,17 @@ export default function SignupPage() {
             <input
               aria-label="이메일"
               type="email"
-              name="email"
+              name="email" value={email} onChange={event => setEmail(event.target.value)} disabled={busy}
               autoComplete="username"
               placeholder="이메일"
               required
             />
+            {confirming ? <input required autoComplete="one-time-code" name="code" placeholder="이메일 인증 코드" /> : <>
             <div>
               <input
                 aria-label="비밀번호"
-                aria-describedby="signup-password-hint"
+                aria-describedby={shortPassword ? "signup-password-hint" : undefined}
+                onChange={({ target }) => setShortPassword(target.value.length > 0 && target.value.length < 8)}
                 type="password"
                 name="password"
                 autoComplete="new-password"
@@ -50,9 +87,11 @@ export default function SignupPage() {
                 minLength={8}
                 required
               />
-              <p id="signup-password-hint" className="signup-password-hint">
-                8자 이상으로 입력해 주세요
-              </p>
+              {shortPassword && (
+                <p id="signup-password-hint" className="signup-password-hint">
+                  8자 이상으로 입력해 주세요
+                </p>
+              )}
             </div>
             <input
               aria-label="비밀번호 확인"
@@ -64,8 +103,10 @@ export default function SignupPage() {
               placeholder="비밀번호 확인"
               required
             />
+            </>}
           </div>
-          <button className="login-submit" type="submit">가입하기</button>
+          <button className="login-submit" type="submit" disabled={busy}>{confirming ? "인증 완료" : "가입하기"}</button>
+          {confirming && <button id="resend" type="submit" formNoValidate disabled={busy || !email.trim()}>인증 코드 다시 받기</button>}
           <p id="signup-status" className="login-status" role="status">
             {message}
           </p>

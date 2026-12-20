@@ -149,3 +149,17 @@
   margin-top: 30px;
   line-height: 18px;
 }
+
+.login-panel details {
+  margin-top: 24px;
+  color: #555;
+  font-size: 14px;
+}
+
+.login-panel summary {
+  cursor: pointer;
+}
+
+.login-panel details .login-submit {
+  margin-top: 12px;
+}

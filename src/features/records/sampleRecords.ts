@@ -15,9 +15,9 @@ export const sampleRecords = [
     ],
     source: "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html",
     related: [
-      { title: "IAM User와 IAM Role의 차이는?", similarity: "0.87" },
-      { title: "IAM Policy는 어떻게 적용되나요?", similarity: "0.81" },
-      { title: "서비스 역할(Service Role)이란?", similarity: "0.76" },
+      { title: "IAM User와 IAM Role의 차이는?" },
+      { title: "IAM Policy는 어떻게 적용되나요?" },
+      { title: "서비스 역할(Service Role)이란?" },
     ],
   },
   {
@@ -57,7 +57,34 @@ export const sampleRecords = [
 
 export type SampleRecord = (typeof sampleRecords)[number];
 
-export function recordStorageKey(record: SampleRecord, kind: "feedback" | "deleted") {
+export function recordStorageKey(record: LearningRecord, kind: "feedback" | "deleted") {
   const key = `clf-note:sample-record-${kind}`;
   return record.id === sampleRecords[0].id ? key : `${key}:${record.id}`;
+}
+
+const savedRecordsKey = "clf-note:saved-qa";
+
+export type LearningRecord = Omit<SampleRecord, "category"> & {
+  category: SampleRecord["category"] | null;
+};
+
+function readSavedRecords(): LearningRecord[] {
+  const stored: unknown = JSON.parse(localStorage.getItem(savedRecordsKey) ?? "[]");
+  return Array.isArray(stored) ? stored : [];
+}
+
+export function saveLearningRecords(records: LearningRecord[]) {
+  const saved = new Map(readSavedRecords().map((record) => [record.id, record]));
+  for (const record of records) saved.set(record.id, record);
+  localStorage.setItem(savedRecordsKey, JSON.stringify([...saved.values()]));
+}
+
+export function recordStorage(record: LearningRecord) {
+  return record.id.startsWith("conversation:") ? localStorage : sessionStorage;
+}
+
+export function availableRecords(): LearningRecord[] {
+  return [...readSavedRecords().reverse(), ...sampleRecords].filter(
+    (record) => recordStorage(record).getItem(recordStorageKey(record, "deleted")) !== "true",
+  );
 }
