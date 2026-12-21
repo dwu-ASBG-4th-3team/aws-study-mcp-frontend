@@ -4,6 +4,12 @@ import { api, errorText } from "../../api/client";
 import type { SessionDetailRes, SessionRes } from "../../api/types";
 import "./AskPage.css";
 
+type PendingAnswer = {
+  sessionId: string;
+  requestId: string;
+  controller: AbortController;
+};
+
 const marker = (id: string) => "clf-note:recorded:" + id;
 
 async function loadDetail(id: string) {
@@ -23,7 +29,9 @@ export default function LiveAsk() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
-  const [pending, setPending] = useState<AbortController>();
+  const [pending, setPending] = useState<PendingAnswer>();
+  const [stopping, setStopping] = useState(false);
+  const cancellation = useRef<{ requestId: string; result: Promise<boolean> } | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const last = current?.messages.at(-1)?.messageId;
   const saved = current && sessionStorage.getItem(marker(current.sessionId));
@@ -82,9 +90,10 @@ export default function LiveAsk() {
     if (!question || question.length > 2000) return;
     const item = current ?? await create();
     const controller = new AbortController();
-    setPending(controller);
+    const request: PendingAnswer = { sessionId: item.sessionId, requestId: crypto.randomUUID(), controller };
+    setPending(request);
     try {
-      const answer = await api.ask(item.sessionId, question, controller.signal);
+      const answer = await api.ask(request.sessionId, question, request.requestId, controller.signal);
       setDraft("");
       setCurrent({ ...item, hasUnrecordedMessages: true, messages: [...item.messages, answer] });
       promote(item);
@@ -97,10 +106,29 @@ export default function LiveAsk() {
         setNotice("답변은 저장됐지만 세션 제목을 새로 불러오지 못했어요.");
       }
     } catch (error) {
-      if (!controller.signal.aborted) throw error;
-      setNotice("응답 대기를 중지했어요. 세션을 다시 열어 저장 여부를 확인해 주세요.");
+      const stopRequest = cancellation.current;
+      const cancelled = stopRequest?.requestId === request.requestId && await stopRequest.result.catch(() => false);
+      if (!cancelled) throw error;
     } finally {
+      if (cancellation.current?.requestId === request.requestId) cancellation.current = undefined;
       setPending(undefined);
+    }
+  }
+
+  async function stop() {
+    if (!pending || cancellation.current) return;
+    setStopping(true);
+    const result = api.cancelAnswer(pending.sessionId, pending.requestId);
+    cancellation.current = { requestId: pending.requestId, result };
+    try {
+      await result;
+      pending.controller.abort();
+      setNotice("답변 요청을 중지했어요.");
+    } catch (error) {
+      if (cancellation.current?.requestId === pending.requestId) cancellation.current = undefined;
+      setNotice(errorText(error));
+    } finally {
+      setStopping(false);
     }
   }
 
@@ -201,7 +229,7 @@ export default function LiveAsk() {
             <textarea rows={1} aria-label="AWS CLF 질문" disabled={busy} maxLength={2000} value={pending ? "" : draft}
               placeholder={last ? "이어서 질문해 보세요" : "AWS CLF에 대해 질문해 보세요"}
               onChange={event => setDraft(event.target.value)} />
-            {pending ? <button type="button" className="ask-stop" onClick={() => pending.abort()}>중지</button>
+            {pending ? <button type="button" className="ask-stop" disabled={stopping} onClick={() => void stop()}>중지</button>
               : <button className="ask-primary" disabled={busy || !draft.trim()}>전송</button>}
           </form>
           <p className="ask-save-note">대화는 세션에 저장돼요. 학습 기록은 ‘기록으로 저장’으로 남겨요.</p>

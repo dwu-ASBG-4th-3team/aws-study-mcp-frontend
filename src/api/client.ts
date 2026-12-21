@@ -67,6 +67,9 @@ export const api = {
   detail: (id: string, cursor?: string) => request<T.SessionDetailRes>(session(id) + page(cursor)),
   rename: (id: string, title: string) => request<T.SessionTitleRes>(session(id), "PATCH", { title }),
   remove: (id: string) => request<T.SessionDeleteRes>(session(id), "DELETE"),
-  ask: (id: string, question: string, signal: AbortSignal) => request<T.MessageRes>(session(id) + "/messages", "POST", { question }, signal),
+  ask: (id: string, question: string, requestId: string, signal: AbortSignal) =>
+    request<T.MessageRes>(session(id) + "/messages", "POST", { question, requestId }, signal),
+  cancelAnswer: (id: string, requestId: string) =>
+    request<boolean>(session(id) + "/messages/" + encodeURIComponent(requestId) + "/cancel", "POST"),
   save: (id: string, idempotencyKey: string) => request<T.SaveResponse>(session(id) + "/records", "POST", { idempotencyKey }),
 };
